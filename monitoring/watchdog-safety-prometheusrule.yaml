@@ -1,0 +1,58 @@
+# Alert recipes for the medik8s watchdog-safety features (SNR + SBR).
+# Metric names are defined by the agents and stable across phases:
+#   medik8s_watchdog_nowayout{device}        1 = the device can never be stopped once started
+#   medik8s_watchdog_nowayout_hold{node}     1 = nowayout-hold: petting forever, fencing suppressed
+#   medik8s_watchdog_disarm_active{node}     1 = watchdog maintenance mode (fencing suppressed)
+# See the sibling README.md for severities and admin actions.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: medik8s-watchdog-safety
+  labels:
+    app.kubernetes.io/part-of: medik8s
+    app.kubernetes.io/name: watchdog-safety-alerts
+    medik8s.io/component: monitoring
+spec:
+  groups:
+  - name: medik8s.watchdog.safety
+    rules:
+    - alert: Medik8sWatchdogNowayoutDetected
+      expr: medik8s_watchdog_nowayout == 1
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "nowayout watchdog on {{ $labels.device }}"
+        description: >-
+          The watchdog device {{ $labels.device }} used by a medik8s agent
+          is nowayout: it can never be stopped once started. If the agent
+          dies, the node reboots unconditionally when the timeout expires.
+          Check the SNRWatchdogArmed/SBRWatchdogArmed node condition and
+          review the watchdogNowayoutPolicy setting (Refuse to keep the
+          node unarmed, AllowNowayout only deliberately).
+    - alert: Medik8sWatchdogNowayoutHold
+      expr: medik8s_watchdog_nowayout_hold == 1
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "node {{ $labels.node }} is in nowayout-hold"
+        description: >-
+          An armed nowayout watchdog on node {{ $labels.node }} could not
+          be stopped: the agent pets it forever and fencing is suppressed.
+          This is NOT a disarm - plan a controlled node reboot as part of
+          the maintenance window. WatchdogsDisarmed stays False/PartialDisarm
+          for this node until the reboot.
+    - alert: Medik8sWatchdogDisarmActive
+      expr: medik8s_watchdog_disarm_active == 1
+      for: 24h
+      labels:
+        severity: warning
+      annotations:
+        summary: "watchdog disarm active for more than 24h on {{ $labels.node }}"
+        description: >-
+          Node {{ $labels.node }} has been in watchdog maintenance mode
+          (fencing suppressed: no watchdog stop-petting, no software
+          reboot) for more than 24 hours. Either the upgrade window is
+          stuck or the disarm was forgotten - re-arm
+          (spec.watchdogMode: Armed) or investigate.

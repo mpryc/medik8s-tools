@@ -47,3 +47,14 @@ ifeq (,$(wildcard $(OPERATOR_SDK)))
 	chmod +x $(OPERATOR_SDK) ;\
 	}
 endif
+
+# Watchdog-safety runbook tools (SNR + SBR live disarm/re-arm):
+#   make disarm-all   # patch both configs, wait for WatchdogsDisarmed=True
+#   make arm-all      # patch both configs, wait for WatchdogsArmed=True
+# NAMESPACE=... overrides the operators' namespace.
+NAMESPACE ?= openshift-workload-availability
+.PHONY: disarm-all arm-all
+disarm-all:
+	./hack/disarm-all.sh disarm $(NAMESPACE)
+arm-all:
+	./hack/disarm-all.sh arm $(NAMESPACE)
